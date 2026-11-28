@@ -44,11 +44,13 @@ def record(page, day):
 
 def type_in(page, box, digits):
     """Tap a box and type into it, as on the phone."""
+    page.wait_for_selector("dialog.flash", state="detached", timeout=4000)  # the "Saved" pop-up
     page.tap(f"#in-{box}")
     page.keyboard.type(digits)
 
 
 def open_day(page, day):
+    page.wait_for_selector("dialog.flash", state="detached", timeout=4000)  # the "Saved" pop-up
     page.fill("#date", day)
     page.dispatch_event("#date", "change")
     page.wait_for_selector(f"#date[value='{day}']")
@@ -56,6 +58,7 @@ def open_day(page, day):
 
 
 def enter(page, thip=None, nova=None):
+    page.wait_for_selector("dialog.flash", state="detached", timeout=4000)  # the "Saved" pop-up
     for m, v in (("thip", thip), ("nova", nova)):
         if v is not None:
             page.fill(f"#in-{m}", v)
@@ -106,6 +109,17 @@ for size in ("outer", "fold5", "inner"):
         rec = record(page, TODAY.isoformat())
         check("No: today's reading saved", rec and rec["thip_est"] is False and rec["nova_est"] is False, rec)
         check("No: missed days left blank", all(record(page, d) is None for d in GAP))
+        # The "Saved" pop-up: usage per house, over the days since the last reading.
+        page.wait_for_selector("dialog.flash[open]")
+        text = " ".join(page.text_content("dialog.flash").split())
+        n = len(GAP) + 1
+        check("Saved pop-up shows days and kWHrs for both houses",
+              "Saved" in text and "Gaae&Thip" in text and "Nig&Jop" in text
+              and f"{n} days at" in text and "kWHrs" in text, text)
+        page.locator("dialog.flash").screenshot(path=str(OUT / "daily-saved-popup.png"))
+        page.screenshot(path=str(OUT / "daily-saved-outer.png"))
+        page.wait_for_selector("dialog.flash", state="detached", timeout=4000)
+        check("Saved pop-up closes itself after 3 s", True)
 
         # Change Gaae&Thip; Nig&Jop is unchanged but still has blank days, so both are offered.
         enter(page, thip="8081")
@@ -126,6 +140,11 @@ for size in ("outer", "fold5", "inner"):
         # A reading with no gap before it (18-20 Nov now estimated): no pop-up.
         enter(page, thip="8082")
         page.wait_for_timeout(500)
+        text = " ".join(page.text_content("dialog.flash").split())
+        check("Saved pop-up: one day, one house", "1 day at" in text and "Nig&Jop" not in text, text)
+        page.click("dialog.flash")
+        page.wait_for_selector("dialog.flash", state="detached", timeout=1000)
+        check("Saved pop-up closes when tapped", True)
         check("No gap: no pop-up", page.locator("dialog.summary").count() == 0 and record(page, TODAY.isoformat())["thip"] == 28082, (page.locator("dialog.summary").count(), record(page, TODAY.isoformat()), page.text_content("#dailyMsg")))
 
         # 0000 on today's Gaae&Thip: offer to clear it (and the estimates next to it).

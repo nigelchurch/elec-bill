@@ -28,3 +28,22 @@ export function ask(html, buttons) {
     dlg.showModal(); // a "modal" dialog: the page behind can't be used until it closes
   });
 }
+
+// A message pop-up with no buttons that closes itself after `ms` milliseconds,
+// or sooner when tapped (or with the phone's Back gesture). Resolves when closed.
+export function flash(html, ms) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'flash';
+  dlg.innerHTML = html;
+  document.body.appendChild(dlg);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => dlg.close(), ms);
+    dlg.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('close', () => {
+      clearTimeout(timer);
+      dlg.remove();
+      resolve();
+    });
+    dlg.showModal();
+  });
+}

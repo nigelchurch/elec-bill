@@ -15,7 +15,7 @@ import {
   recordReading, removeReading, clearReading, missedDays, sanityCheck, recentRealUsages, seasonalTypical, last4,
 } from './calc.js';
 import { NAMES, MONTHS, todayISO, fmtDay, fmtNum, fmtDateRanges, esc } from './format.js';
-import { ask } from './dialog.js';
+import { ask, flash } from './dialog.js';
 
 // TESTING SWITCH: true lets you pick dates after today (for fictional future
 // readings). Set back to false before deploying.
@@ -111,13 +111,16 @@ function instantCheck(m, raw, readings, byDate) {
 // Enter, so they always agree.
 //   warnings – possible typos (red)
 //   info     – worth knowing but not a mistake (amber)
-// Returns { full, usage: text, warnings: [text], info: [text] }.
+// Returns { full, usage: text, warnings: [text], info: [text], days, perDay }
+// (days and perDay are null for a meter's first reading).
 function checkMeter(m, digits, readings, byDate) {
   const prev = previousReading(readings, m, date);
   const full = rollover(prev ? prev[m] : null, digits);
   const warnings = [];
   const info = [];
   let usage = 'First reading for this meter';
+  let days = null;
+  let perDay = null;
 
   const existing = byDate.get(date);
   if (existing && existing[m] !== null && existing[m] !== undefined && !existing[m + '_est']
@@ -136,10 +139,11 @@ function checkMeter(m, digits, readings, byDate) {
       ? `${fmtNum(s.total)} kWh since ${fmtDay(prev.date)}`
       : `${fmtNum(s.total)} kWh over ${s.days} days (${fmtNum(s.perDay, 1)}/day), `
         + `${s.days - 1} day${s.days > 2 ? 's' : ''} with no reading`;
+    ({ days, perDay } = s);
     if (s.suspicious) warnings.push(`${usage}: ${s.reasons.join('; ')}`);
     else if (m === 'nova' && !prev.nova_est) usage += seasonal(byDate, s.perDay);
   }
-  return { full, usage, warnings, info };
+  return { full, usage, warnings, info, days, perDay };
 }
 
 // " (Nov typical: 25, -7%)": average daily usage compared with the same month in
@@ -229,8 +233,8 @@ async function onEnter(readings, byDate) {
   // is checked against the readings as loaded.
   const warnings = [];
   for (const entry of toRecord) {
-    const { full, warnings: w, info } = checkMeter(entry.m, entry.digits, readings, byDate);
-    entry.full = full;
+    const { full, warnings: w, info, days, perDay } = checkMeter(entry.m, entry.digits, readings, byDate);
+    Object.assign(entry, { full, days, perDay });
     for (const text of [...info, ...w]) warnings.push(`${NAMES[entry.m]}: ${text}.`);
   }
 
@@ -268,6 +272,23 @@ async function onEnter(readings, byDate) {
   }
   await putMany('readings', [...toSave.values()]);
   draw(); // redraw: boxes show the saved values with their usage
+  if (toRecord.length) showSaved(toRecord);
+}
+
+// A short "Saved" pop-up after Enter: the usage since the previous reading for
+// each house just saved, e.g. "1 day at / 23 kWHrs" or, when days were missed,
+// "3 days at / 21.4 kWHrs" (the average per day). Closes itself after 3 seconds
+// (or when tapped).
+const SAVED_POPUP_MS = 3000;
+function showSaved(entries) {
+  const cols = entries.map(({ m, days, perDay }) => {
+    const lines = days === null
+      ? '<div class="saved-days">First reading</div>'
+      : `<div class="saved-days">${days} day${days > 1 ? 's' : ''} at</div>
+         <div class="saved-kwh">${fmtNum(perDay, days > 1 ? 1 : 0)} <small>kWHrs</small></div>`;
+    return `<div class="saved-house"><div class="saved-name">${esc(NAMES[m])}</div>${lines}</div>`;
+  });
+  flash(`<h2>✓ Saved</h2><div class="saved-cols">${cols.join('')}</div>`, SAVED_POPUP_MS);
 }
 
 // "Unfilled readings" pop-up. gaps: [{ m, days: ['YYYY-MM-DD', …] }].

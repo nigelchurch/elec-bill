@@ -185,6 +185,17 @@ dialog.summary { border: none; border-radius: var(--radius); padding: 20px; widt
 dialog.summary::backdrop { background: rgba(0, 0, 0, 0.45); }
 dialog.summary h2 { margin-top: 0; }
 dialog.summary ul { padding-left: 20px; }
+/* Daily: the 3-second "Saved" pop-up after Enter */
+dialog.flash { border: none; border-radius: var(--radius); padding: 18px 16px 22px;
+               width: min(420px, calc(100% - 32px)); text-align: center; outline: none; }
+dialog.flash::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog.flash h2 { margin: 0 0 14px; color: var(--ok); }
+.saved-cols { display: flex; gap: 12px; }
+.saved-house { flex: 1; min-width: 0; }
+.saved-name { font-weight: 700; margin-bottom: 6px; }
+.saved-days { color: var(--muted); }
+.saved-kwh { font-size: 1.9rem; font-weight: 700; color: var(--blue); line-height: 1.2; }
+.saved-kwh small { font-size: 0.95rem; font-weight: 400; color: var(--muted); }
 .rate-high, .kv td.rate-high { color: var(--danger); font-weight: 700; } /* beats .kv td:last-child */
 
 /* ---- Top bar menu: links inline, or a ☰ drop-down when they don't fit ---- */
