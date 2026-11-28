@@ -33,12 +33,13 @@ const screens = {
 
   async data() {
     app.innerHTML = `<h1>Data</h1><div class="card muted">Loading…</div>`;
-    const [readings, bills, lastBackup, lastImport, persisted] = await Promise.all([
+    const [readings, bills, lastBackup, lastImport, persisted, version] = await Promise.all([
       count('readings'),
       count('bills'),
       getMeta('lastBackup'),
       getMeta('lastImport'),
       navigator.storage?.persisted ? navigator.storage.persisted() : false,
+      appVersion(),
     ]);
     const age = lastBackup ? daysBetween(lastBackup, todayISO()) : null;
     const backupOld = age === null || age > BACKUP_WARN_DAYS;
@@ -54,6 +55,7 @@ const screens = {
           <tr><td>Last backup</td><td class="${backupOld ? 'warn-cell' : ''}">${backupText}</td></tr>
           <tr><td>Last import</td><td>${lastImport || 'never'}</td></tr>
           <tr><td>Persistent storage</td><td>${persisted ? 'yes' : 'no'}</td></tr>
+          <tr><td>App version</td><td id="appVersion">${version || '–'}</td></tr>
         </table>
       </div>
 
@@ -74,7 +76,16 @@ const screens = {
         <input id="importFile" type="file" accept=".csv,text/csv" hidden>
         <p id="importMsg"></p>
       </div>
+
+      <h2>Update</h2>
+      <div class="card">
+        <p class="muted">Fetches the latest version of the app from the internet and
+          restarts it. Your readings and bills are not touched.</p>
+        <button type="button" class="secondary full" id="updateBtn">Update App</button>
+        <p id="updateMsg">${updateResult(version)}</p>
+      </div>
     `;
+    document.getElementById('updateBtn').addEventListener('click', onUpdate);
     document.getElementById('importFile').addEventListener('change', onImportFile);
     document.getElementById('exportBtn').addEventListener('click', onExport);
   },
@@ -123,6 +134,100 @@ async function onImportFile(event) {
   await setMeta('lastImport', `${new Date().toISOString().slice(0, 10)} (${file.name})`);
   await render(); // redraw the Data screen with the new counts; wait, as it loads them asynchronously
   document.getElementById('importMsg').textContent = `Imported ${summary}.`;
+}
+
+// ---------- Update App ----------
+//
+// The service worker serves the app from its cache, and normally checks for a
+// new version (a changed sw.js) by itself when the app is opened. This button
+// does it now:
+//   1. Ask the browser to fetch sw.js again. If it changed, the new service
+//      worker installs (downloading every file fresh) and takes over.
+//   2. If it hasn't changed, download every cached file again anyway, in case a
+//      file changed without CACHE_VERSION being bumped.
+//   3. Reload the page so it runs the new files.
+// The version before the update is kept in sessionStorage so the Data screen can
+// say what happened after the reload.
+
+// The installed version, from the cache name ('elecbill-v35' -> 'v35').
+async function appVersion() {
+  if (!('caches' in window)) return null;
+  const keys = (await caches.keys()).filter((k) => k.startsWith('elecbill-'));
+  return keys.length ? keys[keys.length - 1].slice('elecbill-'.length) : null;
+}
+
+async function onUpdate() {
+  const btn = document.getElementById('updateBtn');
+  const msg = document.getElementById('updateMsg');
+  msg.className = '';
+  if (!navigator.onLine) {
+    msg.className = 'error';
+    msg.textContent = 'No internet connection. Try again when online.';
+    return;
+  }
+  btn.disabled = true;
+  msg.textContent = 'Checking for a new version…';
+  const before = await appVersion();
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) throw new Error('The app is not installed with a service worker here.');
+    await reg.update();
+    const incoming = reg.installing || reg.waiting;
+    if (incoming) {
+      msg.textContent = 'Downloading the new version…';
+      await whenActivated(incoming);
+    } else {
+      msg.textContent = 'Downloading the files again…';
+      await refetchFiles(reg.active);
+    }
+    try { sessionStorage.setItem('updatedFrom', before || ''); } catch { /* no storage: no message */ }
+    location.reload();
+  } catch (err) {
+    btn.disabled = false;
+    msg.className = 'error';
+    msg.textContent = `Update failed: ${err.message}`;
+  }
+}
+
+// Resolves when a new service worker has taken over; rejects if it fails to install.
+function whenActivated(worker) {
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      if (worker.state === 'activated') resolve();
+      else if (worker.state === 'redundant') reject(new Error('the new version did not install'));
+    };
+    worker.addEventListener('statechange', check);
+    check();
+  });
+}
+
+// Ask the service worker to download every app file again (see 'message' in
+// sw.js). Downloads made from the page would just get the cached copies.
+function refetchFiles(worker) {
+  return new Promise((resolve, reject) => {
+    const channel = new MessageChannel();   // a private line for the reply
+    const timer = setTimeout(() => reject(new Error('no reply from the service worker')), 60000);
+    channel.port1.onmessage = ({ data }) => {
+      clearTimeout(timer);
+      if (data === 'ok') resolve();
+      else reject(new Error(data));
+    };
+    worker.postMessage('refetch', [channel.port2]);
+  });
+}
+
+// After the reload: "Updated from v35 to v36." or "Already the latest version".
+// Shown once; '' when the Data screen wasn't opened by an update.
+function updateResult(version) {
+  let before;
+  try {
+    before = sessionStorage.getItem('updatedFrom');
+    sessionStorage.removeItem('updatedFrom');
+  } catch { return ''; }
+  if (before === null) return '';
+  return before && before !== version
+    ? `Updated from ${before} to ${version}.`
+    : `Already the latest version (${version}); files downloaded again.`;
 }
 
 // ---------- Router ----------

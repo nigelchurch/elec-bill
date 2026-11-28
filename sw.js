@@ -7,7 +7,7 @@
 // sw.js has changed, installs the new version, downloads fresh copies of the
 // files, and deletes the old cache.
 
-const CACHE_VERSION = 'v35';
+const CACHE_VERSION = 'v36';
 const CACHE_NAME = `elecbill-${CACHE_VERSION}`;
 
 // Every file the app needs. Paths are relative to this file (works on GitHub Pages
@@ -41,10 +41,13 @@ const APP_FILES = [
 // browser may hand back its own short-term copy (GitHub Pages lets browsers
 // reuse files for 10 minutes), and an old file would be stored under the new
 // version until the next update.
+// (addAll is all or nothing: if any download fails, nothing is stored.)
+const downloadAll = () => caches.open(CACHE_NAME)
+  .then((cache) => cache.addAll(APP_FILES.map((f) => new Request(f, { cache: 'reload' }))));
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    downloadAll()
       .then(() => self.skipWaiting()) // activate immediately, don't wait for old tabs to close
   );
 });
@@ -67,4 +70,15 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request, { ignoreSearch: true })
       .then((cached) => cached || fetch(event.request))
   );
+});
+
+// 4. Messages from the page. 'refetch' (the Update App button, when there is no
+// new version): download every file again, in case one changed without
+// CACHE_VERSION being bumped. This has to happen here: downloads made by the
+// page itself come through the fetch handler above and get the cached copy.
+// Replies 'ok' or the error text on the message's port.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'refetch') return;
+  const reply = (text) => event.ports[0]?.postMessage(text);
+  event.waitUntil(downloadAll().then(() => reply('ok'), (err) => reply(String(err))));
 });

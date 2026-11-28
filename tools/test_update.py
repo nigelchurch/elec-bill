@@ -92,6 +92,52 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         page.wait_for_selector("#app")
         served = page.evaluate("fetch('js/history.js').then(r => r.text())")
         check("App now gets the new file", marker in served)
+
+        # The Update App button on the Data screen.
+        def press_update(expect):
+            page.goto(base + "#data")
+            page.wait_for_selector("#updateBtn")
+            page.click("#updateBtn")
+            page.wait_for_selector(f"#updateMsg:has-text('{expect}')", timeout=20000)
+            return " ".join(page.text_content("#updateMsg").split())
+
+        page.goto(base + "#data")
+        page.wait_for_selector("#appVersion")
+        check("Data screen shows the app version", page.text_content("#appVersion") == "update-test",
+              page.text_content("#appVersion"))
+        page.screenshot(path=str(ROOT / "data" / "screenshots" / "data-update-outer.png"), full_page=True)
+        text = press_update("Already the latest")
+        check("Update App with nothing new: already the latest", "update-test" in text, text)
+
+        # A file changed WITHOUT bumping CACHE_VERSION: the button still fetches it.
+        marker2 = "// update-test-marker-2"
+        hist = site / "js" / "history.js"
+        hist.write_text(hist.read_text(encoding="utf-8") + marker2 + "\n", encoding="utf-8")
+        press_update("Already the latest")
+        served = page.evaluate("fetch('js/history.js').then(r => r.text())")
+        check("Update App fetches a changed file even without a version bump", marker2 in served,
+              page.evaluate("""async () => { const c = await caches.open('elecbill-update-test');
+                 const k = (await c.keys()).map(r => r.url).filter(u => u.includes('history'));
+                 const r = await c.match('js/history.js'); return [k, (await r.text()).slice(-80)]; }"""))
+
+        # A new version published: the button installs it and reloads.
+        marker3 = "// update-test-marker-3"
+        hist.write_text(hist.read_text(encoding="utf-8") + marker3 + "\n", encoding="utf-8")
+        sw.write_text(sw.read_text(encoding="utf-8").replace("CACHE_VERSION = 'update-test'", "CACHE_VERSION = 'update-test-2'"), encoding="utf-8")
+        text = press_update("Updated from")
+        check("Update App installs a new version", "Updated from update-test to update-test-2" in text, text)
+        served = page.evaluate("fetch('js/history.js').then(r => r.text())")
+        keys = page.evaluate("caches.keys()")
+        check("New version's files served, old cache gone", marker3 in served and keys == ["elecbill-update-test-2"], keys)
+        page.screenshot(path=str(ROOT / "data" / "screenshots" / "data-updated-outer.png"), full_page=True)
+
+        # Offline: a clear message, nothing broken.
+        context.set_offline(True)
+        page.click("#updateBtn")
+        page.wait_for_selector("#updateMsg.error")
+        check("Update App offline: says no internet", "No internet" in page.text_content("#updateMsg"),
+              page.text_content("#updateMsg"))
+        context.set_offline(False)
         context.close()
         httpd.shutdown()
 
