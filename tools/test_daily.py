@@ -16,11 +16,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from browser import app_session, SCREENS, ROOT  # noqa: E402
+from browser import TEST_TODAY, app_session, SCREENS, ROOT  # noqa: E402
 
 OUT = ROOT / "data" / "screenshots"
 LAST = date(2026, 11, 17)          # last reading in the import file
-TODAY = date.today()
+TODAY = TEST_TODAY
 GAP = [(LAST + timedelta(days=i)).isoformat() for i in range(1, (TODAY - LAST).days)]
 failures = []
 

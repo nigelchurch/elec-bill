@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from browser import app_session, SCREENS, ROOT, DATA  # noqa: E402
+from browser import TEST_TODAY, app_session, SCREENS, ROOT, DATA  # noqa: E402
 
 OUT = ROOT / "data" / "screenshots"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -34,7 +34,7 @@ with app_session(SCREENS["outer"]) as page:
     with page.expect_download() as dl:
         page.click("#exportBtn")
     d = dl.value
-    today = date.today().isoformat()
+    today = TEST_TODAY.isoformat()
     check("Backup filename", d.suggested_filename == f"ElecBackup-{today}.csv", d.suggested_filename)
     saved = OUT / f"dl-{d.suggested_filename}"
     d.save_as(str(saved))

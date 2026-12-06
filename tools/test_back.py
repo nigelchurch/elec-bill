@@ -66,7 +66,10 @@ with app_session(SCREENS["outer"], url=args.url) as setup:
     check("Swipes, then Back: Daily", screen() == "daily", screen())
 
     tap("history")
-    page.wait_for_selector("table.hist tbody.open")      # the current month starts open
+    page.wait_for_selector("table.hist tr.month")
+    if not page.locator("table.hist tbody.open").count():  # no readings yet this month:
+        page.locator("table.hist tr.month").first.click()   # open the newest month
+    page.wait_for_selector("table.hist tbody.open")
     page.locator("table.hist tr[data-date]").nth(3).click()
     page.wait_for_selector("#backBtn")
     edit = screen()

@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from browser import app_session, SCREENS, ROOT  # noqa: E402
+from browser import TEST_TODAY, app_session, SCREENS, ROOT  # noqa: E402
 
 OUT = ROOT / "data" / "screenshots"
 failures = []
@@ -37,7 +37,7 @@ for size in ("outer", "fold5", "inner"):
 
         months = page.locator("table.hist tr.month")
         # The current month (Nov 2026 in the test data: 1-17 Nov) starts open, the rest collapsed.
-        cur = date.today().strftime("%Y-%m")
+        cur = TEST_TODAY.strftime("%Y-%m")
         open_months = page.eval_on_selector_all("tbody.open", "els => els.map(e => e.dataset.month)")
         check("All months listed, only the current one open",
               months.count() > 50 and open_months == [cur] and visible_days(page) == 17,

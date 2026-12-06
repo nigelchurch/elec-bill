@@ -24,6 +24,7 @@ import socketserver
 import tempfile
 import threading
 from contextlib import contextmanager
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,6 +32,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "initial-import.csv"
+
+# The tests were written against data/initial-import.csv (last reading 17 Nov
+# 2026), so the browser's clock is fixed to this day: the results then don't
+# change with the real date (e.g. the Bill screen's default month).
+TEST_TODAY = date(2026, 11, 28)
 
 # Approximate CSS-pixel sizes of the Galaxy Z Fold screens (whole screen; the
 # visible area in Chrome is a little shorter).
@@ -79,6 +85,7 @@ def app_session(viewport=SCREENS["outer"], import_data=True, headless=True, url=
             viewport=viewport, device_scale_factor=2, is_mobile=True, has_touch=True)
         browser = context  # closing the context closes the browser
         page = context.pages[0] if context.pages else context.new_page()
+        page.clock.set_fixed_time(datetime(TEST_TODAY.year, TEST_TODAY.month, TEST_TODAY.day, 10, 0))
         page.base = base
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))

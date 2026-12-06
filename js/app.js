@@ -303,7 +303,7 @@ const neighbour = (dx) => ORDER[ORDER.indexOf(currentScreen()) + (dx < 0 ? 1 : -
 document.addEventListener('touchstart', (e) => {
   const t = e.touches[0];
   drag = e.touches.length === 1 && !e.target.closest('.preview.zoomed, dialog')
-    ? { x: t.clientX, y: t.clientY, time: Date.now(), mode: null, dx: 0 }
+    ? { x: t.clientX, y: t.clientY, time: performance.now(), mode: null, dx: 0 }
     : null;
 }, { passive: true });
 
@@ -333,7 +333,7 @@ document.addEventListener('touchend', () => {
   drag = null;
   const target = neighbour(dx);
   const far = Math.abs(dx) > window.innerWidth * SWIPE.COMMIT_FRACTION;
-  const flick = Math.abs(dx) > SWIPE.FLICK_PX && Date.now() - time < SWIPE.FLICK_MS;
+  const flick = Math.abs(dx) > SWIPE.FLICK_PX && performance.now() - time < SWIPE.FLICK_MS;
   if (target && (far || flick)) {
     // Carry on from where the finger left the page (see the page-in/out
     // animations in styles.css, which start from --drag).
@@ -397,7 +397,18 @@ async function start() {
     if (!already) await navigator.storage.persist();
   }
 
+  lockPortrait();
   render();
+}
+
+// Keep the installed app in portrait. manifest.json says so too, but Chrome only
+// picks up manifest changes when it updates the installed app itself (about once
+// a day), whereas this takes effect as soon as the new code arrives. Chrome allows
+// the lock only in the installed app (not in a browser tab), and Android ignores
+// it on large screens such as the Fold's inner screen. A refusal is harmless.
+function lockPortrait() {
+  if (!matchMedia('(display-mode: standalone)').matches) return;
+  screen.orientation?.lock?.('portrait').catch(() => { /* not allowed here: leave it */ });
 }
 
 // Register the service worker (only works over HTTPS or on localhost).
