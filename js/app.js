@@ -14,7 +14,7 @@ import { renderHistory } from './history.js';
 import { renderBill } from './bill.js';
 import { downloadBackup } from './files.js';
 import { daysBetween } from './calc.js';
-import { todayISO } from './format.js';
+import { todayISO, esc } from './format.js';
 import { navigate, initNav } from './nav.js';
 
 const app = document.getElementById('app');
@@ -57,6 +57,7 @@ const screens = {
           <tr><td>Persistent storage</td><td>${persisted ? 'yes' : 'no'}</td></tr>
           <tr><td>App version</td><td id="appVersion">${version || '–'}</td></tr>
         </table>
+        <p class="muted small" id="portraitLock">Portrait lock: ${esc(portraitStatus)}</p>
       </div>
 
       <h2>Back up</h2>
@@ -406,9 +407,20 @@ async function start() {
 // a day), whereas this takes effect as soon as the new code arrives. Chrome allows
 // the lock only in the installed app (not in a browser tab), and Android ignores
 // it on large screens such as the Fold's inner screen. A refusal is harmless.
+// What happened, shown on the Data screen (to find out why a phone still rotates).
+let portraitStatus = 'not tried';
 function lockPortrait() {
-  if (!matchMedia('(display-mode: standalone)').matches) return;
-  screen.orientation?.lock?.('portrait').catch(() => { /* not allowed here: leave it */ });
+  const mode = ['fullscreen', 'standalone', 'minimal-ui']
+    .find((m) => matchMedia(`(display-mode: ${m})`).matches) || 'browser tab';
+  if (!screen.orientation?.lock) {
+    portraitStatus = `${mode}: lock not supported`;
+    return;
+  }
+  portraitStatus = `${mode}: asking…`;
+  screen.orientation.lock('portrait').then(
+    () => { portraitStatus = `${mode}: locked`; },
+    (err) => { portraitStatus = `${mode}: refused (${err.name}: ${err.message})`; },
+  );
 }
 
 // Register the service worker (only works over HTTPS or on localhost).
