@@ -311,7 +311,7 @@ export function sanityCheck({ prevDate, prevFull, date, newFull, recentUsages, n
   // normal daily usage, so only a huge one means a meter that "went backwards".
   const crossed = Math.floor(newFull / 10000) > Math.floor(prevFull / 10000);
   if (total < 0 || (crossed && perDay > SANITY.MAX_DAILY_KWH)) {
-    reasons.push(`${last4(newFull)} is lower than the previous reading ${last4(prevFull)} (${prevDate}), but the meter can only go up`);
+    reasons.push(`Lower than the previous reading ${last4(prevFull)}: the meter only goes up`);
   } else if (perDay > SANITY.MAX_DAILY_KWH) {
     reasons.push(`${Math.round(perDay)} kWh/day is extremely high`);
   } else if (med !== null && perDay > SANITY.MEDIAN_FACTOR * med + SANITY.MEDIAN_OFFSET) {
@@ -319,7 +319,7 @@ export function sanityCheck({ prevDate, prevFull, date, newFull, recentUsages, n
   }
 
   if (nextFull !== null && newFull > nextFull) {
-    reasons.push(`${last4(newFull)} is higher than the next reading ${last4(nextFull)} (${nextDate}), which would make usage negative`);
+    reasons.push(`Higher than the next reading ${last4(nextFull)} (${nextDate}): usage would be negative`);
   }
   return { suspicious: reasons.length > 0, total, days, perDay, median: med, reasons };
 }

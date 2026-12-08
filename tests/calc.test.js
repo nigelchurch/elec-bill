@@ -151,7 +151,7 @@ test('sanity check: normal day passes', () => {
 test('sanity check: digits lower than yesterday are reported as going backwards', () => {
   const s = sanityCheck({ prevDate: '2026-11-17', prevFull: 28074, date: '2026-11-18', newFull: rollover(28074, 8073), recentUsages: [1, 2, 1] });
   assert.equal(s.suspicious, true);
-  assert.equal(s.reasons[0], '8073 is lower than the previous reading 8074 (2026-11-17), but the meter can only go up');
+  assert.equal(s.reasons[0], 'Lower than the previous reading 8074: the meter only goes up');
 });
 
 test('sanity check: genuine rollover past 10,000 passes', () => {
@@ -170,7 +170,7 @@ test('sanity check: past date entered above the next reading is flagged', () => 
   assert.equal(sanityCheck({ ...base, newFull: 44636 }).suspicious, false);
   const s = sanityCheck({ ...base, newFull: 44663 });
   assert.equal(s.suspicious, true);
-  assert.match(s.reasons[0], /higher than the next reading 4659 \(2026-11-17\)/);
+  assert.match(s.reasons[0], /Higher than the next reading 4659 \(2026-11-17\)/);
 });
 
 test('sanity check: far above recent median is flagged', () => {

@@ -14,7 +14,7 @@ import {
   METERS, addDays, indexByDate, rollover, previousReading, nextRealReading,
   recordReading, removeReading, clearReading, missedDays, sanityCheck, recentRealUsages, seasonalTypical, last4,
 } from './calc.js';
-import { NAMES, MONTHS, todayISO, fmtDay, fmtNum, fmtDateRanges, esc } from './format.js';
+import { NAMES, todayISO, fmtDay, fmtNum, fmtDateRanges, esc } from './format.js';
 import { ask, flash } from './dialog.js';
 
 // TESTING SWITCH: true lets you pick dates after today (for fictional future
@@ -135,26 +135,25 @@ function checkMeter(m, digits, readings, byDate) {
       recentUsages: recentRealUsages(byDate, m, date),
       nextDate: next?.date ?? null, nextFull: next ? next[m] : null,
     });
-    usage = s.days === 1
-      ? `${fmtNum(s.total)} kWh since ${fmtDay(prev.date)}`
-      : `${fmtNum(s.total)} kWh over ${s.days} days (${fmtNum(s.perDay, 1)}/day), `
-        + `${s.days - 1} day${s.days > 2 ? 's' : ''} with no reading`;
     ({ days, perDay } = s);
-    if (s.suspicious) warnings.push(`${usage}: ${s.reasons.join('; ')}`);
-    else if (m === 'nova' && !prev.nova_est) usage += seasonal(byDate, s.perDay);
+    // Centred lines: "21.4 kWHr/day since" and, if known, "average +15%".
+    usage = `${fmtNum(s.perDay, s.perDay < 10 ? 1 : 0)} kWHr/day since`;
+    if (s.suspicious) warnings.push(...s.reasons);
+    else if (m === 'nova' && !prev.nova_est) usage += seasonal(byDate, m, s.perDay);  // Thip's history is too spiky
   }
   return { full, usage, warnings, info, days, perDay };
 }
 
-// " (Nov typical: 25, -7%)": average daily usage compared with the same month in
-// previous years (real days only). Nova only.
-function seasonal(byDate, perDay) {
+// "\naverage +15%": average daily usage compared with the same month in previous
+// years (real days only). Within ±AVERAGE_BAND % it is just "average".
+const AVERAGE_BAND = 10;
+function seasonal(byDate, m, perDay) {
   const day = addDays(date, -1);            // the (last) day the usage belongs to
-  const month = +day.slice(5, 7);
-  const typical = seasonalTypical(byDate, 'nova', month, +day.slice(0, 4));
+  const typical = seasonalTypical(byDate, m, +day.slice(5, 7), +day.slice(0, 4));
   if (!typical) return '';
-  const pct = ((perDay - typical) / typical) * 100;
-  return ` (${MONTHS[month - 1]} typical: ${fmtNum(typical)}, ${pct >= 0 ? '+' : ''}${fmtNum(pct)}%)`;
+  const pct = Math.round(((perDay - typical) / typical) * 100);
+  if (Math.abs(pct) <= AVERAGE_BAND) return '\naverage';
+  return `\naverage ${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
 }
 
 function changeDate(newDate) {
@@ -177,7 +176,11 @@ function savedDigits(m, byDate) {
 function meterField(m, readings, byDate) {
   const saved = savedDigits(m, byDate);
   const prev = previousReading(readings, m, date);
-  let hint = prev ? `Previous: ${last4(prev[m])} on ${fmtDay(prev.date)}` : 'No earlier reading';
+  let hint = 'No earlier reading';
+  if (prev) {
+    const ago = Math.round((Date.parse(date) - Date.parse(prev.date)) / 86400000);
+    hint = `${last4(prev[m])} ${ago} day${ago > 1 ? 's' : ''} ago`;
+  }
   if (saved.est) hint += '<br><span class="est">Grey value is estimated: type the real reading if known</span>';
   return `
     <div class="field">
