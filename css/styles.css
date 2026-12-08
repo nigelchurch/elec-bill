@@ -115,6 +115,7 @@ button:disabled { opacity: 0.5; }
 .grow { flex: 1; min-width: 0; }
 .step { min-width: 52px; padding: 0; font-size: 1.6rem; }
 .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+#readStatus { white-space: pre-line; }
 .card.ok { border-color: var(--ok); color: var(--ok); }
 .comparison { font-size: 1.1rem; }
 #dailyMsg:empty { display: none; }

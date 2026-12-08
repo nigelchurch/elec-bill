@@ -113,7 +113,7 @@ async function loadMonth() {
     status.textContent = `Missing readings: ${fmtDateRanges(usage.missing)}`;
   } else {
     status.className = 'hint';
-    status.textContent = `Readings complete: ${NAMES.thip} ${fmtNum(usage.thipUnits)} kWh, ${NAMES.nova} ${fmtNum(usage.novaUnits)} kWh`;
+    status.textContent = `Readings complete:\n${NAMES.thip} ${fmtNum(usage.thipUnits)} kWh, ${NAMES.nova} ${fmtNum(usage.novaUnits)} kWh`;
   }
 }
 
